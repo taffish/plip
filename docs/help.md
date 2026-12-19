@@ -1,90 +1,81 @@
-plip 3.0.1-r1
+PLIP 3.0.2-r1
 
-Purpose:
-  Detect non-covalent interactions in PDB structures with PLIP 3.0.1.
-  Includes its Python API, Open Babel 3.2.1, headless PyMOL, and ImageMagick.
+Inspect non-covalent contacts in PDB structures. Work in a fresh directory.
+Create each output directory before use. Check all files, even on exit zero.
+Use plain PDB text. Local files and stdin work offline.
 
 Usage:
-  taf-plip -- --help
-  taf-plip -- -f complex.pdb -o plip-results -x -t
-  taf-plip -- -i 1vsn -o plip-results -x -t
+  taf-plip --help                   Package help
+  taf-plip --version                Package version
+  taf-plip --compile plip --help    Preview the native help command
+  taf-plip -- --help                Native PLIP help and runtime version
+
+  Use taf-plip plip before native flags. A leading -- skips wrapper options
+  and still permits command dispatch. Use taf-plip plip -v for verbose logs.
+  The launcher reserves -v for its version. PLIP has no --version option.
+
 Examples:
-  Local TXT and XML reports:
-    taf-plip -- -f complex.pdb -o plip-results -x -t --maxthreads 4
+  Save XML and text reports from a local structure
+    mkdir results
+    taf-plip plip -f complex.pdb -o results -x -t
 
-  Named reports without a fixed PDB copy:
-    taf-plip -- -f complex.pdb -o out -x -t --name sample01 --nofixfile
+  Name two reports and compress them
+    taf-plip plip -f complex.pdb copy.pdb -o batch -t -z --name sample
 
-  PyMOL session and rendered PNG:
-    taf-plip -- -f complex.pdb -o plip-results -x -t -y -p
+  Read PDB text from stdin and print TXT to stdout
+    taf-plip plip -f - -O -t --nohydro --nofixfile < complex.pdb
 
-  Standard input and standard output:
-    cat complex.pdb | taf-plip -- -f - -O -t --nohydro
+  Download a public PDB entry from RCSB over HTTPS
+    taf-plip plip -i 1vsn -o fetched -t
 
-  Contacts between chain groups or residue regions:
-    taf-plip -- -f complex.pdb -o chains -t --chains '[[A], [B, C]]'
-    taf-plip -- -f complex.pdb -o regions -t \
-      --regions '({A: 1-99}, {B: 1-99})'
+  Select chain groups or regions in a structure with chains C and Z
+    taf-plip plip -f pair.pdb -o chains -t --chains "'[[C], [Z]]'"
+    taf-plip plip -f pair.pdb -o regions -t --regions "'({Z: 5-150}, {C: 29-790})'"
+    taf-plip plip -f pair.pdb -o peptide -t --peptides Z
+    taf-plip plip -f pair.pdb -o intra -t --intra Z
 
-  Peptide or intrachain contacts:
-    taf-plip -- -f complex.pdb -o peptide -t --peptides I
-    taf-plip -- -f complex.pdb -o intra -t --intra A
+  Save headless PyMOL sessions or run a trusted Python script
+    taf-plip plip -f complex.pdb -o sessions -y --maxthreads 1
+    taf-plip python3 analyze.py
 
-Input modes:
-  -f FILE...       Read one or more local PDB files; '-' reads stdin.
-  -i PDBID...      Download four-character PDB IDs from RCSB; needs network.
+Options and output:
+  -f FILE... or -i ID...   Choose one source. A dash reads stdin with -f.
+  -o DIR or -O             Use DIR (default ./) or print requested reports.
+  -x, -t, -z               Request XML, TXT or both. Gzip affects files only.
+  --name PREFIX            Text before the first dot in the basename is used.
+  -y, --pymol              Save .pse files for sites with interacting residues.
+  --maxthreads N           Positive worker cap for rendering, default CPU count.
+  --model N                Positive model number, default 1. Check for fallback.
 
-Common options:
-  -o DIR           Write output under DIR.
-  -O               Print requested TXT/XML reports to stdout.
-  -x, --xml        Write XML reports.
-  -t, --txt        Write TXT reports.
-  -z, --gzip       Gzip-compress TXT and XML reports.
-  --name NAME      Set the report filename prefix.
-  -y, --pymol      Write PyMOL .pse sessions.
-  -p, --pics       Render square PNG interaction images.
-  --maxthreads N   Limit parallel visualization workers.
-  --nofixfile      Do not write PLIP's fixed/prepared PDB copy.
+  complex.pdb gives complex_report.xml and/or complex_report.txt. With --name
+  sample the batch above writes sample_0.txt.gz and sample_1.txt.gz. Identical
+  input paths collapse. Distinct files with equal stems need --name. Keep
+  both layers of quotes in the group examples so each value stays one word.
+  Chains take receptor first. Regions take ligand first. Pick one mode only.
 
-Key outputs:
-  <input>_report.xml/.txt  Default structured and readable reports.
-  <name>.xml/.txt          Reports named with --name.
-  *.xml.gz/*.txt.gz        Compressed reports selected with -z.
-  *.pse and *.png          Visualizations selected with -y and -p.
-  fixed PDB copy           Prepared structure unless --nofixfile is used.
-Python and command mode:
-  taf-plip python3 analysis.py
+  Without -x or -t there is no report. Files may be replaced without prompting.
+  Even -O may write files. --nofixfile suppresses a corrected plipfixed copy,
+  not the separate *_protonated.pdb. --nohydro skips adding polar hydrogens
+  and that PDB copy. This can change results. Preserve originals separately.
 
-  The default command is plip. Use taf-plip -- -f ... for option-leading
-  arguments, or taf-plip plip -f ... explicitly. TAFFISH reserves -v/--version;
-  invoke PLIP verbose mode as taf-plip -- -v -f ....
-  Upstream PLIP has no version flag; taf-plip -- --help reports its version.
+Known limits:
+  If -o does not exist, PLIP can skip *_protonated.pdb silently, even if it
+  creates the directory later for reports. Create it first and check the PDB.
+  Direct .gz and .zip reads may fail with a type error, even with --nofix.
+  ZIP selects its first member. Extract a trusted PDB first and use -f.
+  -p or --pics can leave a partial PNG, hide an ImageMagick sizing error
+  despite exit zero, or prevent later reports. Check stderr and all files.
+  Run reports separately. Use -y without -p and export from PyMOL instead.
+  Avoid obgrep on ARM64. Its option parser may hang. Use a verified build
+  separately if needed. Normal PLIP calls use the Open Babel library.
+  Default hydrogen addition can change coordinates or contacts between runs.
+  Keep inputs, actual prepared copies and reports. Compare XML residue
+  content independently of row numbers and order.
+  Five literature checks are skipped upstream. Verify water bridges and
+  hydrogen-bond direction independently before interpreting these reports.
 
-Network, database, and platform:
-  Local files, stdin, reports, Python, PSE, and PNG paths run offline.
-  No database, model, account, GPU, or service port is required. Only
-  -i PDBID downloads from RCSB. Native amd64 and arm64 images are provided.
-
-Boundaries:
-  PLIP uses PDB ATOM/HETATM semantics to distinguish receptors and ordinary
-  ligands; peptides encoded as ATOM records need an explicit protein mode.
-  Hydrogens, fixing, models, alternate locations, assemblies, and thresholds
-  can affect interpretation. This app is not the PLIP web server.
-
-  A retained patch fixes PLIP 3.0.1's ImageMagick subprocess calls for reliable
-  PNG crop/padding and errors; interaction detection and thresholds are intact.
-
-Detailed documentation:
-  https://github.com/pharmai/plip/blob/v3.0.1/DOCUMENTATION.md
-  https://github.com/pharmai/plip/releases/tag/v3.0.1
-
-Wrapper options:
-  taf-plip --help       Show this TAFFISH help.
-  taf-plip --version    Show TAFFISH package and command version.
-  taf-plip --compile    Print generated shell code.
-  taf-plip -- ARGS      Pass option-leading arguments to upstream PLIP.
-
-Testing:
-  Offline smoke covers real ligand/protein reports, gzip, stdin/stdout, Python,
-  PSE/PNG, source identity, and libraries.
-  It does not contact RCSB or replace scientific validation on study data.
+  Only -i needs RCSB network access and an entry in legacy PDB format.
+  No database installation, GPU or server is required. Linux amd64 and arm64
+  are targeted. For the full input contract, examples and limitations see
+  https://github.com/taffish/plip/blob/v3.0.2-r1/README.md
+  https://github.com/pharmai/plip/blob/v3.0.2/DOCUMENTATION.md

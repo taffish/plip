@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1.7
 
-FROM debian:13-slim AS builder
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS builder
 
 ARG TARGETARCH
-ARG PLIP_VERSION=3.0.1
-ARG PLIP_TAG=v3.0.1
-ARG PLIP_COMMIT=2f4911d307490479ac023b22d6faa8f59b577ca8
-ARG PLIP_SOURCE_URL=https://github.com/pharmai/plip/archive/refs/tags/v3.0.1.tar.gz
-ARG PLIP_SOURCE_SHA256=bc9423a713f32b979cb4d32b09cfb5baf38c1f5bed4a9285a9652c67a64ba671
+ARG PLIP_VERSION=3.0.2
+ARG PLIP_TAG=v3.0.2
+ARG PLIP_COMMIT=b0fabc39f253bb308d978b5fc6039bbe13511901
+ARG PLIP_SOURCE_URL=https://github.com/pharmai/plip/archive/refs/tags/v3.0.2.tar.gz
+ARG PLIP_SOURCE_SHA256=fe7b0096d7aa225cb503c614c16247963c07f3b7b95abcc5257e2037ba058162
 ARG OPENBABEL_VERSION=3.2.1
 ARG OPENBABEL_TAG=openbabel-3-2-1
 ARG OPENBABEL_COMMIT=0e94434fa75c9f61095023e3c12e0d5f2ac035ff
@@ -18,6 +18,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
+# Debian security updates can change package revisions. Compare build-packages.tsv
+# and the build log before retrying against a restored Debian snapshot.
 RUN set -eux; \
     for attempt in 1 2 3 4 5; do \
       if apt-get -o Acquire::Retries=3 update \
@@ -34,7 +36,6 @@ RUN set -eux; \
             libeigen3-dev \
             libmaeparser-dev \
             libxml2-dev \
-            patch \
             pkg-config \
             python3-dev \
             python3-pip \
@@ -55,8 +56,8 @@ RUN set -eux; \
 
 WORKDIR /tmp/plip-build
 
-COPY docker/openbabel-getopt-portability.patch ./
-
+# Open Babel tag archives may be regenerated. On a hash mismatch stop and
+# compare the pinned commit and retained source archive before rebuilding.
 RUN set -eux; \
     curl --retry 8 --retry-delay 2 --retry-all-errors \
       --connect-timeout 20 --max-time 1800 -fsSL \
@@ -65,7 +66,6 @@ RUN set -eux; \
     mkdir openbabel-source; \
     tar --no-same-owner -xzf openbabel.tar.gz -C openbabel-source --strip-components=1; \
     grep -F "set(BABEL_PATCH_VER 1)" openbabel-source/CMakeLists.txt >/dev/null; \
-    patch -d openbabel-source -p1 < openbabel-getopt-portability.patch; \
     cmake -S openbabel-source -B openbabel-build \
       -DCMAKE_BUILD_TYPE=MinSizeRel \
       -DCMAKE_INSTALL_PREFIX=/opt/openbabel \
@@ -90,7 +90,7 @@ RUN set -eux; \
       2>&1 | tee openbabel-cmake.log; \
     grep -F "Using included inchi library" openbabel-cmake.log >/dev/null; \
     grep -F "Python bindings will be compiled" openbabel-cmake.log >/dev/null; \
-    cmake --build openbabel-build --parallel "$(nproc)"; \
+    cmake --build openbabel-build --parallel 4; \
     cmake --install openbabel-build --strip; \
     mkdir -p \
       /opt/openbabel/share/licenses/openbabel \
@@ -102,8 +102,6 @@ RUN set -eux; \
       "/opt/openbabel/share/source/openbabel/openbabel-${OPENBABEL_VERSION}.tar.gz"; \
     install -m 0644 openbabel-cmake.log \
       /opt/openbabel/share/provenance/openbabel/cmake.log; \
-    install -m 0644 openbabel-getopt-portability.patch \
-      /opt/openbabel/share/provenance/openbabel/; \
     rm -rf \
       /opt/openbabel/include \
       /opt/openbabel/lib/cmake \
@@ -112,8 +110,8 @@ RUN set -eux; \
     find /opt/openbabel -type f \( -name '*.a' -o -name '*.la' -o -name '*.pyc' \) -delete; \
     find /opt/openbabel -type d -name '__pycache__' -prune -exec rm -rf '{}' +
 
-COPY docker/plip-imagemagick-subprocess.patch ./
-
+# PLIP tag archives may be regenerated. On a hash mismatch stop and
+# compare the pinned commit and retained source archive before rebuilding.
 RUN set -eux; \
     curl --retry 8 --retry-delay 2 --retry-all-errors \
       --connect-timeout 20 --max-time 1800 -fsSL \
@@ -121,11 +119,11 @@ RUN set -eux; \
     echo "${PLIP_SOURCE_SHA256}  plip.tar.gz" | sha256sum -c -; \
     mkdir plip-source; \
     tar --no-same-owner -xzf plip.tar.gz -C plip-source --strip-components=1; \
-    grep -Fx "__version__ = '3.0.1'" plip-source/plip/basic/config.py >/dev/null; \
+    grep -Fx "__version__ = '3.0.2'" plip-source/plip/basic/config.py >/dev/null; \
     grep -F 'license = "GPL-2.0-only"' plip-source/pyproject.toml >/dev/null; \
-    patch -d plip-source -p1 < plip-imagemagick-subprocess.patch; \
+    python3 -c 'import sys, importlib.metadata as md; assert sys.version_info >= (3, 10); assert int(md.version("setuptools").split(".")[0]) >= 77'; \
     python3 -m venv --system-site-packages /opt/plip/venv; \
-    /opt/plip/venv/bin/pip install \
+    /opt/plip/venv/bin/pip install --no-index \
       --no-cache-dir \
       --no-compile \
       --no-deps \
@@ -143,14 +141,12 @@ RUN set -eux; \
       /opt/plip/share/doc/plip/; \
     install -m 0644 plip-source/LICENSE.txt \
       /opt/plip/share/licenses/plip/GPL-2.0.txt; \
-    install -m 0644 plip-imagemagick-subprocess.patch \
-      /opt/plip/share/provenance/plip/; \
     install -m 0644 plip.tar.gz \
       "/opt/plip/share/source/plip/plip-${PLIP_VERSION}.tar.gz"; \
     install -m 0644 plip-source/plip/test/pdb/1vsn.pdb \
       /opt/plip/share/testdata/1vsn.pdb; \
-    install -m 0644 plip-source/plip/test/pdb/1hvi.pdb \
-      /opt/plip/share/testdata/1hvi.pdb; \
+    install -m 0644 plip-source/plip/test/pdb/1h2t.pdb \
+      /opt/plip/share/testdata/1h2t.pdb; \
     dpkg-query -W -f='${Package}\t${Version}\n' | sort \
       > /opt/plip/share/provenance/plip/build-packages.tsv; \
     { \
@@ -165,7 +161,7 @@ RUN set -eux; \
       printf 'included=CLI, Python API, XML/TXT/gzip/stdout reports, local and remote PDB input, protein-ligand and protein-protein analysis, PyMOL sessions and PNG rendering\n'; \
       printf 'network_boundary=only PDB-ID input downloads from RCSB; local files and stdin run offline\n'; \
       printf 'external_runtime=Open Babel 3.2.1 Python bindings, PyMOL, ImageMagick 7\n'; \
-      printf 'downstream_patch=plip-imagemagick-subprocess.patch\n'; \
+      printf 'downstream_patch=none\n'; \
     } > /opt/plip/share/provenance/plip/source.txt; \
     { \
       printf 'upstream_name=Open Babel\n'; \
@@ -175,7 +171,7 @@ RUN set -eux; \
       printf 'source_url=%s\n' "${OPENBABEL_SOURCE_URL}"; \
       printf 'source_sha256=%s\n' "${OPENBABEL_SOURCE_SHA256}"; \
       printf 'build_type=source cmake MinSizeRel with full plugins and Python bindings\n'; \
-      printf 'downstream_patch=openbabel-getopt-portability.patch\n'; \
+      printf 'downstream_patch=none\n'; \
     } > /opt/openbabel/share/provenance/openbabel/source.txt; \
     rm -rf \
       /opt/plip/venv/lib/python*/site-packages/pip* \
@@ -187,13 +183,13 @@ RUN set -eux; \
     find /opt/plip/venv -type d -name '__pycache__' -prune -exec rm -rf '{}' +; \
     chmod -R a+rX /opt/plip /opt/openbabel
 
-FROM debian:13-slim
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 ARG TARGETARCH
-ARG PLIP_VERSION=3.0.1
-ARG PLIP_TAG=v3.0.1
-ARG PLIP_COMMIT=2f4911d307490479ac023b22d6faa8f59b577ca8
-ARG PLIP_SOURCE_SHA256=bc9423a713f32b979cb4d32b09cfb5baf38c1f5bed4a9285a9652c67a64ba671
+ARG PLIP_VERSION=3.0.2
+ARG PLIP_TAG=v3.0.2
+ARG PLIP_COMMIT=b0fabc39f253bb308d978b5fc6039bbe13511901
+ARG PLIP_SOURCE_SHA256=fe7b0096d7aa225cb503c614c16247963c07f3b7b95abcc5257e2037ba058162
 ARG OPENBABEL_VERSION=3.2.1
 ARG OPENBABEL_SOURCE_SHA256=e140c25480fe1678d00b9a52462368fa4e7805fba67b12ee496784437f3e239e
 
@@ -206,6 +202,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
+# Runtime packages follow signed Debian 13 indexes. Check runtime-packages.tsv
+# and reproduce the recorded versions from Debian snapshots if mirrors drift.
 RUN --mount=type=cache,id=taf-plip-apt-lists-${TARGETARCH},target=/var/lib/apt/lists,sharing=locked \
     --mount=type=cache,id=taf-plip-apt-archives-${TARGETARCH},target=/var/cache/apt,sharing=locked \
     set -eux; \
@@ -261,7 +259,7 @@ ENV PATH=/opt/plip/venv/bin:/opt/openbabel/bin:/usr/local/sbin:/usr/local/bin:/u
     QT_QPA_PLATFORM=offscreen \
     TAFFISH_ENV=TAFFISH \
     TAFFISH_NAME=plip \
-    TAFFISH_VERSION=3.0.1 \
+    TAFFISH_VERSION=3.0.2 \
     TAFFISH_RELEASE=1
 
 RUN set -eux; \

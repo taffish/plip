@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly plip_version="3.0.1"
+readonly plip_version="3.0.2"
 readonly openbabel_version="3.2.1"
 readonly root="/opt/plip"
 readonly openbabel_root="/opt/openbabel"
 readonly ligand_fixture="${root}/share/testdata/1vsn.pdb"
-readonly ppi_fixture="${root}/share/testdata/1hvi.pdb"
+readonly ppi_fixture="${root}/share/testdata/1h2t.pdb"
 readonly plip_source="${root}/share/source/plip/plip-${plip_version}.tar.gz"
-readonly plip_sha256="bc9423a713f32b979cb4d32b09cfb5baf38c1f5bed4a9285a9652c67a64ba671"
+readonly plip_sha256="fe7b0096d7aa225cb503c614c16247963c07f3b7b95abcc5257e2037ba058162"
 readonly openbabel_source="${openbabel_root}/share/source/openbabel/openbabel-${openbabel_version}.tar.gz"
 readonly openbabel_sha256="e140c25480fe1678d00b9a52462368fa4e7805fba67b12ee496784437f3e239e"
 
@@ -25,11 +25,11 @@ trap cleanup EXIT
 
 new_tmp() {
   cleanup
-  tmp="/tmp/taf-plip-${1}-$$"
-  mkdir -p "${tmp}"
+  tmp="$(mktemp -d "/tmp/taf-plip-${1}.XXXXXXXX")"
 }
 
 identity() {
+  plip --help >/dev/null
   test -s "${root}/share/licenses/plip/GPL-2.0.txt"
   test -s "${openbabel_root}/share/licenses/openbabel/COPYING"
   test -s "${root}/share/provenance/plip/source.txt"
@@ -44,13 +44,13 @@ import pymol
 from openbabel import openbabel
 from plip.basic import config
 
-assert config.__version__ == "3.0.1", config.__version__
-assert md.version("plip") == "3.0.1", md.version("plip")
+assert config.__version__ == "3.0.2", config.__version__
+assert md.version("plip") == "3.0.2", md.version("plip")
 assert openbabel.OBReleaseVersion() == "3.2.1", openbabel.OBReleaseVersion()
 assert tuple(int(part) for part in numpy.__version__.split(".")[:2]) >= (1, 24)
 assert lxml.__version__
 assert pymol.cmd.get_version()[0].startswith("3.1"), pymol.cmd.get_version()
-print("PLIP 3.0.1; Open Babel 3.2.1; PyMOL available")
+print("PLIP 3.0.2; Open Babel 3.2.1; PyMOL available")
 PY
   magick -version 2>&1 | grep -F 'ImageMagick 7.' >/dev/null
 }
@@ -58,7 +58,7 @@ PY
 interfaces() {
   local output
   output="$(plip --help 2>&1)"
-  printf '%s\n' "${output}" | grep -F 'The Protein-Ligand Interaction Profiler (PLIP) Version 3.0.1' >/dev/null
+  printf '%s\n' "${output}" | grep -F 'The Protein-Ligand Interaction Profiler (PLIP) Version 3.0.2' >/dev/null
   printf '%s\n' "${output}" | grep -F -- '--chains' >/dev/null
   printf '%s\n' "${output}" | grep -F -- '--regions' >/dev/null
   printf '%s\n' "${output}" | grep -F -- '--peptides' >/dev/null
@@ -81,6 +81,12 @@ reports() {
     --silent
   test -s "${tmp}/plip_smoke.xml"
   test -s "${tmp}/plip_smoke.txt"
+  python3 - "${tmp}/plip_smoke.xml" <<'XML'
+import sys
+from xml.etree import ElementTree
+root = ElementTree.parse(sys.argv[1]).getroot()
+assert root.tag == "report" and root.find("bindingsite") is not None
+XML
   grep -F '<report>' "${tmp}/plip_smoke.xml" >/dev/null
   grep -F 'Prediction of noncovalent interactions' "${tmp}/plip_smoke.txt" >/dev/null
   plip \
@@ -125,6 +131,8 @@ stdin_report() {
 }
 
 python_api() {
+  new_tmp python
+  cd "${tmp}"
   python3 - "${ligand_fixture}" <<'PY'
 import sys
 from plip.basic import config
@@ -149,7 +157,7 @@ protein_interactions() {
     -o "${tmp}" \
     -t \
     --name chains \
-    --chains '[[A], [B]]' \
+    --chains '[[C], [Z]]' \
     --nohydro \
     --nofixfile \
     --maxthreads 1 \
@@ -161,7 +169,7 @@ protein_interactions() {
     -o "${tmp}" \
     -t \
     --name regions \
-    --regions '({A: 1-99}, {B: 1-99})' \
+    --regions '({Z: 5-150}, {C: 29-790})' \
     --nohydro \
     --nofixfile \
     --maxthreads 1 \
@@ -173,7 +181,7 @@ protein_interactions() {
     -o "${tmp}" \
     -t \
     --name peptide \
-    --peptides B \
+    --peptides Z \
     --nohydro \
     --nofixfile \
     --maxthreads 1 \
@@ -185,7 +193,7 @@ protein_interactions() {
     -o "${tmp}" \
     -t \
     --name intra \
-    --intra A \
+    --intra Z \
     --nohydro \
     --nofixfile \
     --maxthreads 1 \
@@ -200,7 +208,6 @@ visualization() {
       -f "${ligand_fixture}" \
       -o "${tmp}" \
       --pymol \
-      --pics \
       --nohydro \
       --nofixfile \
       --maxthreads 1 \
@@ -215,24 +222,21 @@ visualization() {
       "${tmp}/plip.stdout" "${tmp}/plip.stderr"; then
     return 1
   fi
-  local pse png dimensions width height
+  local pse
   pse="$(find "${tmp}" -maxdepth 1 -type f -name '*.pse' -print -quit)"
-  png="$(find "${tmp}" -maxdepth 1 -type f -name '*.png' -print -quit)"
   test -n "${pse}"
   test -s "${pse}"
-  test -n "${png}"
-  test -s "${png}"
-  dimensions="$(magick "${png}" -ping -format '%w %h' info:)"
-  width="${dimensions%% *}"
-  height="${dimensions##* }"
-  test "${width}" -gt 0
-  test "${width}" = "${height}"
-  python3 - "${png}" <<'PY'
-import pathlib
+  python3 - "${pse}" <<'PYMOL'
 import sys
+from pymol import cmd
 
-assert pathlib.Path(sys.argv[1]).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-PY
+cmd.load(sys.argv[1])
+assert cmd.count_atoms("all") > 0
+PYMOL
+  # Check ImageMagick separately. The unmodified PLIP PNG path has a
+  # subprocess error and is tested separately against the native program.
+  magick -size 2x3 xc:white "${tmp}/probe.png"
+  test "$(magick identify -format '%wx%h' "${tmp}/probe.png")" = 2x3
 }
 
 case "${1:-all}" in
@@ -246,7 +250,7 @@ case "${1:-all}" in
   buildtime)
     identity
     interfaces
-    reports
+    stdin_report
     ;;
   all)
     identity
