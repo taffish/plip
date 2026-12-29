@@ -1,19 +1,44 @@
-# PLIP 3.0.2-r1 for TAFFISH
+# PLIP
 
-The `plip` tool provides [PLIP 3.0.2](https://github.com/pharmai/plip/releases/tag/v3.0.2)
-through `taf-plip`. Use it to inspect non-covalent contacts in PDB structures,
-write XML or text reports, and save PyMOL sessions. The Linux image is
-`ghcr.io/taffish/plip:3.0.2-r1` for amd64 and arm64.
+PLIP identifies noncovalent contacts in PDB structures and reports protein–ligand and protein–protein interactions.
+
+> If you use TAFFISH in your research, please [cite the TAFFISH paper](https://doi.org/10.1093/bioinformatics/btag825).
+
+**TAFFISH Tool** · `plip` · `3.0.2-r1` · [Upstream](https://github.com/pharmai/plip) · [TAFFISH Hub](https://taffish.github.io/en/apps/plip/3.0.2-r1/)
+
+**[Installation](#installation) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
+
+## Installation
+
+New to TAFFISH? [Install TAFFISH](https://github.com/taffish/taffish-docs/blob/main/en/quick-start.en.md#install-taffish) and prepare a supported container backend first.
+
+Container platforms: `linux/amd64`, `linux/arm64`.
 
 **Before starting**, use plain PDB files and create an empty output directory.
 Run reports separately from pictures. The upstream PNG path can prevent reports
 from being written even when PLIP exits successfully. See [Known limits](#known-limits)
 for three other file and platform hazards.
 
-## Install and check the command
+```sh
+taf update
+taf install plip 3.0.2-r1
+```
 
-With TAFFISH and a container backend installed, use the indexed version when
-available.
+## Quick Start
+
+Use a plain PDB file named `complex.pdb` and create an empty `results/` directory in a fresh workspace.
+
+```sh
+taf-plip-v3.0.2-r1 plip -f complex.pdb -o results -x -t
+```
+
+Check `results/complex_report.xml` and `results/complex_report.txt`; a report can describe an empty site.
+
+## Usage
+
+### Install and check the command
+
+With TAFFISH and a container backend installed, use the indexed version.
 
 ```sh
 taf install plip 3.0.2-r1
@@ -34,64 +59,7 @@ Verbose takes precedence over quiet, which takes precedence over silent.
 See the [manual](https://github.com/pharmai/plip/blob/v3.0.2/DOCUMENTATION.md),
 [terminal help](docs/help.md) and [structured interface](docs/interface.cwl).
 
-## Files, streams and public IDs
-
-Run in a fresh working directory. In these examples `complex.pdb` is a local
-PDB structure and `copy.pdb` is another file with a distinct name. The bundled
-PLIP test files `1vsn.pdb` and `1h2t.pdb` are under
-`/opt/plip/share/testdata/` inside the image. They served as `complex.pdb`
-and `pair.pdb` in the examples. A local file must be visible to the container.
-Use one source, either `-f FILE...` or `-i ID...`.
-
-```sh
-mkdir results batch fetched
-taf-plip plip -f complex.pdb -o results -x -t
-taf-plip plip -f complex.pdb copy.pdb -o batch -t -z --name sample
-taf-plip plip -f - -O -t --nohydro --nofixfile < complex.pdb
-taf-plip plip -i 1vsn -o fetched -t
-```
-
-* `-x` and `-t` request XML and readable TXT, respectively. With neither
-  switch there is no report. For `complex.pdb`, look for `complex_report.xml`
-  and `complex_report.txt` in `results`. A report may describe an empty site.
-* A repeated identical input path counts once. Distinct paths with duplicate
-  default report names need `--name`. It uses the part of the basename before
-  the first dot and adds zero-based suffixes for a batch. The second example
-  writes `batch/sample_0.txt.gz` and `batch/sample_1.txt.gz`.
-* `-O` prints reports to stdout and excludes `-o`. For one parseable XML
-  document request one input and `-x` alone. Multiple reports concatenate.
-  `-z` compresses reports on disk only. The literal dash reads stdin. Use
-  `--rawstring` only for a stream containing escaped characters. Give streamed
-  reports an explicit `--name` when saving them.
-* `-i` sends the four-character ID to RCSB over HTTPS. The service must
-  provide legacy PDB text. The example writes `fetched/1vsn.pdb` and
-  `fetched/1vsn_report.txt`. Record the file's date and checksum for reuse.
-  Work offline with `-f` on a saved copy when the service is unavailable.
-
-### Chain and residue groups
-
-Use a structure with chains C and Z. Choose one of these modes per invocation.
-`--chains` takes receptor groups first. `--regions` takes the ligand first.
-The outer quotes preserve the inner quotes needed by the launcher. Keep both
-layers, including around values containing spaces or parentheses. Check
-`--compile` if a path contains shell punctuation. Only pass trusted arguments.
-
-```sh
-mkdir chains regions peptide intra
-taf-plip plip -f pair.pdb -o chains -t --chains "'[[C], [Z]]'"
-taf-plip plip -f pair.pdb -o regions -t --regions "'({Z: 5-150}, {C: 29-790})'"
-taf-plip plip -f pair.pdb -o peptide -t --peptides Z
-taf-plip plip -f pair.pdb -o intra -t --intra Z
-```
-
-Each directory should contain `pair_report.txt`. Check the selected identifiers.
-PLIP uses the PDB distinction between ATOM and HETATM records. Use a suitable
-explicit mode for peptides encoded as standard residues. Verify model IDs,
-alternate locations and composite ligands against your input. `--model` starts
-at 1. Inspect diagnostics for fallback. Review settings against the native
-manual before interpreting geometry or contact counts.
-
-## Sessions, Python and helpers
+### Sessions, Python and helpers
 
 ```sh
 mkdir sessions
@@ -136,42 +104,89 @@ Dimensions alone cannot confirm that PLIP completed rendering. Scripts can
 read or change mounted files, start subprocesses or use the network. Inspect
 their contents and handle their outputs explicitly.
 
-## Writes and known limits
+### TAFFISH help
 
-PLIP writes to `./` by default. Reports, downloads, prepared structures and
-sessions can replace earlier files without prompting. A failed batch may
-leave earlier outputs. Isolate runs and keep the source data separately.
-Even `-O` permits side files. `--nofix` disables automatic repairs.
-`--nofixfile` suppresses a corrected `plipfixed.*` copy alone. PLIP separately
-adds polar hydrogens and may write `*_protonated.pdb` using the first part of
-the input name. Dotted filenames may collide. `--nohydro` skips this step
-and can change report content.
+```sh
+taf-plip-v3.0.2-r1 --help
+```
 
-### Repeated runs
+See [this release on TAFFISH Hub](https://taffish.github.io/en/apps/plip/3.0.2-r1/) for the original help and, where available, structured guides, parameters and command previews.
 
-As noted in the [PLIP FAQ](https://github.com/pharmai/plip/blob/v3.0.2/README.md),
-default hydrogen addition can give different coordinates and even different
-reported contacts for the same input. Preserve the exact input, prepared PDB,
-reports, package version and arguments. Compare XML residue content by its
-identifiers and attributes. The order and generated row numbers can change.
-If a fixed preparation is required, review one prepared copy and reuse it
-with `--nohydro` where scientifically appropriate.
+## Inputs and Outputs
 
-### Known limits
+### Files, streams and public IDs
 
-This package runs upstream PLIP and Open Babel without the two downstream
-patches carried by 3.0.1-r1. The following risks apply to native and wrapped
-calls alike.
+Run in a fresh working directory. In these examples `complex.pdb` is a local
+PDB structure and `copy.pdb` is another file with a distinct name. The bundled
+PLIP test files `1vsn.pdb` and `1h2t.pdb` are under
+`/opt/plip/share/testdata/` inside the image. They served as `complex.pdb`
+and `pair.pdb` in the examples. A local file must be visible to the container.
+Use one source, either `-f FILE...` or `-i ID...`.
 
-| Trigger | What can happen | How to proceed |
-| --- | --- | --- |
-| `-p` or `--pics`, including `-p -y -x -t` | PLIP passes a whole ImageMagick command as an executable name. A sizing step raises `FileNotFoundError`. A partial PNG and sometimes a session remain, subsequent reports are missing, and the process can exit 0. | Omit `-p`. Generate reports separately, request `-y` and export a picture in PyMOL. Inspect stderr, filenames and contents. |
-| `.pdb.gz` or `.zip` input | The parser mixes bytes and text and can raise `TypeError` even with `--nofix`. ZIP selects the first member. | Extract the intended trusted PDB first and pass plain text to `-f`. Report compression with `-z` works independently. |
-| Missing `-o` directory | The protonated PDB can be silently lost before PLIP creates the directory for reports. Exit 0 and a valid XML report can both occur. | Create the directory before invoking PLIP and check for a readable PDB. |
-| Open Babel 3.2.1 `obgrep` on arm64 | Its option parser stores the end-of-options value in a plain `char` and can hang. | Avoid this auxiliary command. Use a separately verified implementation if needed. PLIP uses the Open Babel library directly. |
-| Water bridges and hydrogen-bond direction | Upstream skips four literature checks for water bridges and one for hydrogen-bond direction pending review. | Independently verify these assignments before interpretation. Software checks do not establish scientific accuracy. |
+```sh
+mkdir results batch fetched
+taf-plip plip -f complex.pdb -o results -x -t
+taf-plip plip -f complex.pdb copy.pdb -o batch -t -z --name sample
+taf-plip plip -f - -O -t --nohydro --nofixfile < complex.pdb
+taf-plip plip -i 1vsn -o fetched -t
+```
 
-## Runtime and resources
+* `-x` and `-t` request XML and readable TXT, respectively. With neither
+  switch there is no report. For `complex.pdb`, look for `complex_report.xml`
+  and `complex_report.txt` in `results`. A report may describe an empty site.
+* A repeated identical input path counts once. Distinct paths with duplicate
+  default report names need `--name`. It uses the part of the basename before
+  the first dot and adds zero-based suffixes for a batch. The second example
+  writes `batch/sample_0.txt.gz` and `batch/sample_1.txt.gz`.
+* `-O` prints reports to stdout and excludes `-o`. For one parseable XML
+  document request one input and `-x` alone. Multiple reports concatenate.
+  `-z` compresses reports on disk only. The literal dash reads stdin. Use
+  `--rawstring` only for a stream containing escaped characters. Give streamed
+  reports an explicit `--name` when saving them.
+* `-i` sends the four-character ID to RCSB over HTTPS. The service must
+  provide legacy PDB text. The example writes `fetched/1vsn.pdb` and
+  `fetched/1vsn_report.txt`. Record the file's date and checksum for reuse.
+  Work offline with `-f` on a saved copy when the service is unavailable.
+
+#### Chain and residue groups
+
+Use a structure with chains C and Z. Choose one of these modes per invocation.
+`--chains` takes receptor groups first. `--regions` takes the ligand first.
+The outer quotes preserve the inner quotes needed by the launcher. Keep both
+layers, including around values containing spaces or parentheses. Check
+`--compile` if a path contains shell punctuation. Only pass trusted arguments.
+
+```sh
+mkdir chains regions peptide intra
+taf-plip plip -f pair.pdb -o chains -t --chains "'[[C], [Z]]'"
+taf-plip plip -f pair.pdb -o regions -t --regions "'({Z: 5-150}, {C: 29-790})'"
+taf-plip plip -f pair.pdb -o peptide -t --peptides Z
+taf-plip plip -f pair.pdb -o intra -t --intra Z
+```
+
+Each directory should contain `pair_report.txt`. Check the selected identifiers.
+PLIP uses the PDB distinction between ATOM and HETATM records. Use a suitable
+explicit mode for peptides encoded as standard residues. Verify model IDs,
+alternate locations and composite ligands against your input. `--model` starts
+at 1. Inspect diagnostics for fallback. Review settings against the native
+manual before interpreting geometry or contact counts.
+
+## Technical Details
+
+Release: [v3.0.2-r1](https://github.com/taffish/plip/tree/v3.0.2-r1) · [Package manifest](https://github.com/taffish/plip/blob/b04b40daf89f699391b2d020a857166b77bdd165/taffish.toml) · Image: `ghcr.io/taffish/plip:3.0.2-r1`
+
+<details>
+<summary>Package overview</summary>
+
+The `plip` tool provides [PLIP 3.0.2](https://github.com/pharmai/plip/releases/tag/v3.0.2)
+through `taf-plip`. Use it to inspect non-covalent contacts in PDB structures,
+write XML or text reports, and save PyMOL sessions. The Linux image is
+`ghcr.io/taffish/plip:3.0.2-r1` for amd64 and arm64.
+
+</details>
+
+<details>
+<summary>Runtime and resources</summary>
 
 The image includes Python 3.13 with NumPy, lxml, PLIP and Open Babel bindings,
 Open Babel 3.2.1 runtime plugins and data, headless PyMOL 3.1 and ImageMagick 7.
@@ -188,7 +203,10 @@ Rendering and larger batches can increase memory, CPU and storage use.
 Direct smoke tests use disposable working space. A read-only image still
 requires writable destinations.
 
-## Platform checks
+</details>
+
+<details>
+<summary>Platform checks</summary>
 
 The app declares no special backend flags. TAFFISH selects the backend and
 binds the working directory. To select one explicitly, use, for example,
@@ -224,7 +242,52 @@ Online PDB download was tested separately on both Docker platforms. Other online
 backend combinations were not separately validated. No claim is made about
 the PLIP web service, scientific accuracy or production-scale workloads.
 
-## Source, licenses and citation
+</details>
+
+## Troubleshooting
+
+### Writes and known limits
+
+PLIP writes to `./` by default. Reports, downloads, prepared structures and
+sessions can replace earlier files without prompting. A failed batch may
+leave earlier outputs. Isolate runs and keep the source data separately.
+Even `-O` permits side files. `--nofix` disables automatic repairs.
+`--nofixfile` suppresses a corrected `plipfixed.*` copy alone. PLIP separately
+adds polar hydrogens and may write `*_protonated.pdb` using the first part of
+the input name. Dotted filenames may collide. `--nohydro` skips this step
+and can change report content.
+
+#### Repeated runs
+
+As noted in the [PLIP FAQ](https://github.com/pharmai/plip/blob/v3.0.2/README.md),
+default hydrogen addition can give different coordinates and even different
+reported contacts for the same input. Preserve the exact input, prepared PDB,
+reports, package version and arguments. Compare XML residue content by its
+identifiers and attributes. The order and generated row numbers can change.
+If a fixed preparation is required, review one prepared copy and reuse it
+with `--nohydro` where scientifically appropriate.
+
+#### Known limits
+
+This package runs upstream PLIP and Open Babel without the two downstream
+patches carried by 3.0.1-r1. The following risks apply to native and wrapped
+calls alike.
+
+| Trigger | What can happen | How to proceed |
+| --- | --- | --- |
+| `-p` or `--pics`, including `-p -y -x -t` | PLIP passes a whole ImageMagick command as an executable name. A sizing step raises `FileNotFoundError`. A partial PNG and sometimes a session remain, subsequent reports are missing, and the process can exit 0. | Omit `-p`. Generate reports separately, request `-y` and export a picture in PyMOL. Inspect stderr, filenames and contents. |
+| `.pdb.gz` or `.zip` input | The parser mixes bytes and text and can raise `TypeError` even with `--nofix`. ZIP selects the first member. | Extract the intended trusted PDB first and pass plain text to `-f`. Report compression with `-z` works independently. |
+| Missing `-o` directory | The protonated PDB can be silently lost before PLIP creates the directory for reports. Exit 0 and a valid XML report can both occur. | Create the directory before invoking PLIP and check for a readable PDB. |
+| Open Babel 3.2.1 `obgrep` on arm64 | Its option parser stores the end-of-options value in a plain `char` and can hang. | Avoid this auxiliary command. Use a separately verified implementation if needed. PLIP uses the Open Babel library directly. |
+| Water bridges and hydrogen-bond direction | Upstream skips four literature checks for water bridges and one for hydrogen-bond direction pending review. | Independently verify these assignments before interpretation. Software checks do not establish scientific accuracy. |
+
+## License and Citation
+
+TAFFISH packaging: `Apache-2.0`.
+
+Upstream license information: GPL-2.0-only.
+
+### Source, licenses and citation
 
 * The TAFFISH packaging is [Apache-2.0](LICENSE). PLIP's
   [v3.0.2 source](https://github.com/pharmai/plip/tree/b0fabc39f253bb308d978b5fc6039bbe13511901)
@@ -244,3 +307,7 @@ the PLIP web service, scientific accuracy or production-scale workloads.
   protein-protein interactions to the protein-ligand interaction profiler.
   *Nucleic Acids Research* 53(W1), W463–W465 (2025).
   [DOI 10.1093/nar/gkaf361](https://doi.org/10.1093/nar/gkaf361).
+
+### Citing TAFFISH
+
+Han K et al. [TAFFISH: shell-native command-level reproducibility for bioinformatics](https://doi.org/10.1093/bioinformatics/btag825). *Bioinformatics*. 2026;42(12):btag825.
