@@ -8,6 +8,12 @@ PLIP identifies noncovalent contacts in PDB structures and reports protein–lig
 
 **[Installation](#installation) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
 
+## What's Included
+
+PLIP 3.0.2 includes `plip`, a Python API and headless PyMOL support. Local PDB text works offline. PDB identifier lookup contacts RCSB.
+
+Compressed input can fail, and `--pics` can leave partial PNGs and suppress reports even on a successful exit. Generate reports separately. Avoid the optional Open Babel `obgrep` utility on arm64 because it can hang.
+
 ## Installation
 
 New to TAFFISH? [Install TAFFISH](https://github.com/taffish/taffish-docs/blob/main/en/quick-start.en.md#install-taffish) and prepare a supported container backend first.
