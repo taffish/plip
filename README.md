@@ -8,7 +8,7 @@ PLIP is developed by the [PLIP project](https://github.com/pharmai/plip). [TAFFI
 
 **TAFFISH Tool** · `plip` · `3.0.2-r1`
 
-📖 **Usage guide** — Explore commands and parameters on [TAFFISH Hub](https://taffish.github.io/en/apps/plip/3.0.2-r1/).\
+📖 **Usage guide** — See how to install and use this version on [TAFFISH Hub](https://taffish.github.io/en/apps/plip/3.0.2-r1/).\
 📦 **Container images** — Available on [Docker Hub](https://hub.docker.com/r/taffish/plip) and [GHCR](https://github.com/taffish/plip/pkgs/container/plip).
 
 **[Installation](#installation) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
